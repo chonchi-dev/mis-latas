@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Mis Latas">
+  <title>Mis Latas — Colección y Escáner</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-row">
+        <img src="icons/icon-192.png" alt="" class="app-logo" width="32" height="32">
+        <div>
+          <h1 class="app-title">Mis Latas</h1>
+          <p class="app-subtitle" id="headerStats">Cargando colección…</p>
+        </div>
+      </div>
+      <div class="header-badges">
+        <span class="pill-status" id="offlineBadge" title="Estado sin conexión">● Offline</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main" id="appMain">
+    <!-- ══════════════════ TAB 1: COLECCIÓN ══════════════════ -->
+    <section class="tab-panel active" id="tab-collection" aria-label="Colección">
+      <div class="search-bar-wrap">
+        <div class="search-input-box">
+          <svg class="icon-inline" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input id="searchInput" type="search" placeholder="Buscar sabor, país, ml, edición, detalle…" autocomplete="off" enterkeyhint="search">
+          <button type="button" class="btn-clear" id="clearSearchBtn" aria-label="Limpiar búsqueda" hidden>×</button>
+        </div>
+      </div>
+
+      <div class="filter-strip" id="brandChips" role="group" aria-label="Filtrar por marca"></div>
+
+      <div class="color-strip" id="colorChips" role="group" aria-label="Filtrar por color dominante"></div>
+
+      <details class="extra-filters" id="extraFiltersBox">
+        <summary>Más filtros <span id="activeFilterCount" class="mini-badge" hidden>0</span></summary>
+        <div class="extra-filters-grid">
+          <label class="field-label">País / Idioma
+            <select id="filterCountry"><option value="">Todos</option></select>
+          </label>
+          <label class="field-label">Formato
+            <select id="filterFormat">
+              <option value="">Todos</option>
+              <option value="lata">Todas las latas</option>
+              <option value="botellin">Solo botellines</option>
+              <option value="sleek">Sleek / Alta</option>
+              <option value="slim">Slim (250 ml)</option>
+              <option value="mini">Mini (150-200 ml)</option>
+              <option value="355">355 ml (12 fl oz)</option>
+              <option value="500">Grande (500 ml)</option>
+            </select>
+          </label>
+          <label class="field-label">Edición especial
+            <select id="filterEdition"><option value="">Todas</option></select>
+          </label>
+          <label class="field-label">Ordenar por
+            <select id="sortOrder">
+              <option value="brand">Marca y nombre</option>
+              <option value="newest">Recién añadidas</option>
+              <option value="country">País / Idioma</option>
+              <option value="volume">Tamaño (ml)</option>
+              <option value="qty">Repetidas primero</option>
+            </select>
+          </label>
+        </div>
+        <button type="button" class="btn-link" id="resetFiltersBtn">Limpiar todos los filtros</button>
+      </details>
+
+      <div class="results-meta">
+        <span id="resultsCount">0 latas</span>
+      </div>
+
+      <div class="can-grid" id="canGrid"></div>
+      <div class="empty-state" id="emptyState" hidden>
+        <p>No hay latas con esos filtros.</p>
+        <button type="button" class="btn btn-secondary" id="emptyResetBtn">Mostrar todas</button>
+      </div>
+    </section>
+
+    <!-- ══════════════════ TAB 2: ESCÁNER ¿LA TENGO? ══════════════════ -->
+    <section class="tab-panel" id="tab-scan" aria-label="¿La tengo?">
+      <div class="card hero-scan">
+        <h2>¿Ya tengo esta lata?</h2>
+        <p class="muted">Haz una foto rápida en la tienda. La app compara colores, bandas, forma y silueta al instante <strong>sin gastar datos</strong>.</p>
+        <div class="scan-actions">
+          <label class="btn btn-primary btn-lg">
+            <span>📷 Hacer foto</span>
+            <input type="file" id="scanCameraInput" accept="image/*" capture="environment" hidden>
+          </label>
+          <label class="btn btn-secondary btn-lg">
+            <span>🖼️ Fototeca</span>
+            <input type="file" id="scanGalleryInput" accept="image/*" hidden>
+          </label>
+        </div>
+        <button type="button" class="btn btn-ghost btn-block" id="liveCamBtn">🎥 Probar cámara en vivo con silueta</button>
+      </div>
+
+      <!-- Cámara en vivo -->
+      <div class="card live-cam-card" id="liveCamCard" hidden>
+        <div class="live-cam-stage">
+          <video id="liveCamVideo" playsinline autoplay muted></video>
+          <div class="live-can-guide"><span>Encaja la lata aquí</span></div>
+        </div>
+        <div class="row-actions">
+          <button type="button" class="btn btn-primary" id="liveCaptureBtn">📸 Capturar</button>
+          <button type="button" class="btn btn-secondary" id="liveCloseBtn">Cerrar</button>
+        </div>
+      </div>
+
+      <!-- Encuadre ajustable -->
+      <div class="card crop-card" id="cropCard" hidden>
+        <div class="card-head">
+          <h3>Ajusta el encuadre de la lata</h3>
+          <div class="preset-pills">
+            <button type="button" class="chip-sm" data-preset="tight">Ajustado</button>
+            <button type="button" class="chip-sm active" data-preset="normal">Normal</button>
+            <button type="button" class="chip-sm" data-preset="full">Completo</button>
+          </div>
+        </div>
+        <div class="crop-stage" id="cropStage">
+          <canvas id="cropCanvas"></canvas>
+          <div class="crop-rect" id="cropRect" role="application" aria-label="Marco de recorte arrastrable">
+            <span class="crop-handle h-nw" data-handle="nw"></span>
+            <span class="crop-handle h-ne" data-handle="ne"></span>
+            <span class="crop-handle h-sw" data-handle="sw"></span>
+            <span class="crop-handle h-se" data-handle="se"></span>
+          </div>
+        </div>
+        <p class="crop-hint">Arrastra el marco o las esquinas para dejar fuera el fondo de la estantería.</p>
+        <div class="row-actions">
+          <button type="button" class="btn btn-primary" id="runMatchBtn">🔍 Buscar parecidas</button>
+          <button type="button" class="btn btn-secondary" id="useScanForAddBtn">➕ No la tengo → Añadir</button>
+        </div>
+      </div>
+
+      <!-- Resultados y Comparador Lado a Lado -->
+      <div id="matchResultsWrap" hidden>
+        <div class="verdict-banner" id="verdictBanner"></div>
+
+        <div class="card compare-card" id="compareCard">
+          <div class="card-head">
+            <h3>Comparador Lupa</h3>
+            <span class="score-pill" id="compareScorePill">—</span>
+          </div>
+          <div class="compare-grid">
+            <div class="compare-col">
+              <span class="compare-label">Tu foto en tienda</span>
+              <div class="compare-img-wrap"><img id="compareQueryImg" alt="Tu foto en tienda"></div>
+            </div>
+            <div class="compare-col">
+              <span class="compare-label">En tu colección</span>
+              <div class="compare-img-wrap"><img id="compareMatchImg" alt="Lata de la colección"></div>
+            </div>
+          </div>
+          <div class="compare-diff-box" id="compareDiffBox"></div>
+        </div>
+
+        <div class="ai-box card">
+          <div class="ai-head">
+            <div>
+              <strong>✨ Lupa IA (Gemini · Opcional)</strong>
+              <p class="muted small">Lee idioma exacto, ml, logo nuevo/antiguo y microdetalles.</p>
+            </div>
+            <button type="button" class="btn btn-ai" id="geminiCheckBtn">Verificar</button>
+          </div>
+          <div class="ai-output" id="geminiOutput" hidden></div>
+        </div>
+
+        <div class="card">
+          <h3>Top 8 más parecidas</h3>
+          <div class="match-list" id="matchList"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ══════════════════ TAB 3: AÑADIR ══════════════════ -->
+    <section class="tab-panel" id="tab-add" aria-label="Añadir lata">
+      <form class="card form-card" id="addCanForm">
+        <div class="card-head">
+          <h2 id="addFormTitle">Añadir lata o botellín</h2>
+          <button type="button" class="btn-link" id="cancelEditBtn" hidden>Cancelar edición</button>
+        </div>
+
+        <div class="add-photo-box">
+          <div class="add-photo-preview" id="addPhotoPreview">
+            <span>Sin foto todavía</span>
+          </div>
+          <div class="add-photo-btns">
+            <label class="btn btn-primary">
+              <span>📷 Foto nueva</span>
+              <input type="file" id="addCameraInput" accept="image/*" capture="environment" hidden>
+            </label>
+            <label class="btn btn-secondary">
+              <span>🖼️ Elegir foto</span>
+              <input type="file" id="addGalleryInput" accept="image/*" hidden>
+            </label>
+            <button type="button" class="btn btn-ai" id="addGeminiFillBtn">✨ Autorrellenar IA</button>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <label class="field-label">Marca *
+            <input type="text" id="fBrand" list="brandSuggestions" required placeholder="Coca-Cola, Fanta, Dr Pepper…">
+            <datalist id="brandSuggestions"></datalist>
+          </label>
+          <label class="field-label">Nombre descriptivo *
+            <input type="text" id="fName" required placeholder="Ej. Fanta Uva (Japón · 350 ml)">
+          </label>
+          <label class="field-label">Sabor / Variante
+            <input type="text" id="fVariant" placeholder="Zero Azúcar, Vanilla, Uva…">
+          </label>
+          <label class="field-label">Edición especial
+            <input type="text" id="fEdition" list="editionSuggestions" value="Estándar" placeholder="Estándar, Marvel, Star Wars…">
+            <datalist id="editionSuggestions"></datalist>
+          </label>
+          <label class="field-label">Tipo
+            <select id="fFormatType">
+              <option value="lata">Lata</option>
+              <option value="botellin">Botellín</option>
+            </select>
+          </label>
+          <label class="field-label">Envase
+            <select id="fContainer">
+              <option value="Lata estándar (330 ml)">Lata estándar (330 ml)</option>
+              <option value="Lata sleek/alta">Lata sleek/alta</option>
+              <option value="Lata slim (250 ml)">Lata slim (250 ml)</option>
+              <option value="Lata mini">Lata mini</option>
+              <option value="Lata 355 ml (12 fl oz)">Lata 355 ml (12 fl oz)</option>
+              <option value="Lata grande (500 ml)">Lata grande (500 ml)</option>
+              <option value="Botellín aluminio">Botellín aluminio</option>
+              <option value="Botellín cristal">Botellín cristal</option>
+            </select>
+          </label>
+          <label class="field-label">Capacidad (ml)
+            <input type="number" id="fVolume" min="50" max="2000" step="1" value="330">
+          </label>
+          <label class="field-label">Cantidad
+            <input type="number" id="fQuantity" min="1" max="99" step="1" value="1">
+          </label>
+          <label class="field-label span-2">País / Idioma visible
+            <input type="text" id="fCountry" list="countrySuggestions" placeholder="Ej. Japón (JP), EE. UU. (EN · 12 fl oz)">
+            <datalist id="countrySuggestions"></datalist>
+          </label>
+          <div class="field-label span-2">Colores dominantes (toca para marcar)
+            <div class="color-picker-row" id="formColorPicker"></div>
+          </div>
+          <label class="field-label span-2">Detalles clave para distinguirla
+            <textarea id="fDetails" rows="3" placeholder="Ej. Logo nuevo vs clásico, collarín promocional, idioma en la base, capacidad distinta…"></textarea>
+          </label>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-lg btn-block" id="saveCanBtn">💾 Guardar en mi colección</button>
+      </form>
+    </section>
+
+    <!-- ══════════════════ TAB 4: COPIA Y AJUSTES ══════════════════ -->
+    <section class="tab-panel" id="tab-settings" aria-label="Copia y Ajustes">
+      <div class="card">
+        <h2>Estado de tu colección</h2>
+        <div class="stats-grid" id="settingsStats"></div>
+        <button type="button" class="btn btn-secondary btn-block" id="refreshCacheBtn">🔄 Actualizar caché offline</button>
+      </div>
+
+      <div class="card">
+        <h2>Copia rápida (iCloud / Drive / PC)</h2>
+        <p class="muted small">Exporta tus latas nuevas, fotos y ediciones en un fichero <code>.json</code> para guardarlo en Archivos, AirDrop o importarlo al PC con <code>importar_copia_pc.py</code>.</p>
+        <div class="row-actions">
+          <button type="button" class="btn btn-primary" id="exportBackupBtn">📤 Exportar copia</button>
+          <label class="btn btn-secondary">
+            <span>📥 Importar copia</span>
+            <input type="file" id="importBackupInput" accept="application/json,.json" hidden>
+          </label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Sincronización nube (GitHub)</h2>
+        <p class="muted small">Opcional. Si subes esta carpeta a un repo privado o público en GitHub, cada lata que añadas en el iPhone se guarda sola en la nube.</p>
+        <label class="field-label">Repositorio (usuario/repo)
+          <input type="text" id="setGhRepo" placeholder="chonchi-dev/mis-latas" autocomplete="off">
+        </label>
+        <label class="field-label">Rama
+          <input type="text" id="setGhBranch" placeholder="main" autocomplete="off">
+        </label>
+        <label class="field-label">Fine-Grained Token (permiso Contents: Read &amp; Write)
+          <input type="password" id="setGhToken" placeholder="github_pat_…" autocomplete="off">
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="setGhAutoSync">
+          <span>Sincronizar automáticamente al añadir o editar</span>
+        </label>
+        <div class="row-actions">
+          <button type="button" class="btn btn-primary" id="syncNowBtn">🔄 Sincronizar ahora</button>
+          <button type="button" class="btn btn-secondary" id="saveSettingsBtn">Guardar ajustes</button>
+        </div>
+        <p class="muted small" id="syncStatusText"></p>
+      </div>
+
+      <div class="card">
+        <h2>Lupa IA opcional (Google Gemini)</h2>
+        <p class="muted small">Si pegas una API key gratuita de <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com</a>, podrás verificar microdetalles (idioma, ml, logo) y autorrellenar altas con IA. Solo se guarda en tu iPhone.</p>
+        <label class="field-label">Gemini API Key
+          <input type="password" id="setGeminiKey" placeholder="AIza…" autocomplete="off">
+        </label>
+        <button type="button" class="btn btn-secondary btn-block" id="saveGeminiBtn">Guardar clave Gemini</button>
+      </div>
+
+      <div class="card">
+        <h2>📲 Instalar como App en tu iPhone</h2>
+        <ol class="install-steps">
+          <li>Abre esta web en <strong>Safari</strong> en tu iPhone.</li>
+          <li>Pulsa el botón <strong>Compartir</strong> (cuadrado con flecha arriba).</li>
+          <li>Elige <strong>“Añadir a pantalla de inicio”</strong> y pulsa <strong>Añadir</strong>.</li>
+          <li>Ábrela una vez con Wi-Fi: quedará guardada <strong>100 % offline</strong> para cualquier supermercado o tienda.</li>
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <!-- Barra de navegación inferior iOS -->
+  <nav class="tab-bar" aria-label="Navegación principal">
+    <button type="button" class="tab-btn active" data-tab="collection">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 8h12M6 16h12" stroke="currentColor" stroke-width="1.8"/></svg>
+      <span>Colección</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="scan">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+      <span>¿La tengo?</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="add">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>Añadir</span>
+    </button>
+    <button type="button" class="tab-btn" data-tab="settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.8-8.9A6 6 0 0 1 17.8 8 4 4 0 0 1 18 16H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      <span>Copia</span>
+    </button>
+  </nav>
+
+  <!-- Modal de detalle de lata -->
+  <dialog id="canDetailDialog" class="detail-dialog">
+    <div class="dialog-sheet">
+      <div class="dialog-head">
+        <span class="dialog-pos" id="dPos"></span>
+        <button type="button" class="btn-icon-close" id="dCloseBtn" aria-label="Cerrar">×</button>
+      </div>
+      <div class="dialog-img-wrap" id="dImgWrap">
+        <img id="dImg" alt="">
+      </div>
+      <div class="dialog-body">
+        <div class="dialog-title-row">
+          <h2 id="dName"></h2>
+          <span class="qty-badge-lg" id="dQtyBadge">×1</span>
+        </div>
+        <p class="dialog-brand" id="dBrandSub"></p>
+        <div class="detail-highlight" id="dDetailsBox">
+          <strong>🔍 Detalles clave para distinguirla</strong>
+          <p id="dDetails"></p>
+        </div>
+        <dl class="meta-dl" id="dMetaList"></dl>
+        <div class="detail-colors" id="dColors"></div>
+        <div class="qty-controls">
+          <button type="button" class="btn btn-secondary" id="dMinusBtn">−1</button>
+          <span id="dQtyText">1 unidad</span>
+          <button type="button" class="btn btn-secondary" id="dPlusBtn">+1</button>
+        </div>
+        <div class="row-actions">
+          <button type="button" class="btn btn-primary" id="dEditBtn">✏️ Editar</button>
+          <button type="button" class="btn btn-danger" id="dDeleteBtn">🗑️ Eliminar</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
