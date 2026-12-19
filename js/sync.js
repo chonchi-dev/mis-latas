@@ -198,7 +198,7 @@ export async function syncWithGitHub(onProgress = () => {}) {
 
 export async function pullRemoteIfAvailable() {
   const settings = loadSettings();
-  if (!settings.ghRepo || !navigator.onLine) return null;
+  if (!settings.ghRepo || !settings.ghToken || !navigator.onLine) return null;
   try {
     const remoteMeta = await getRemoteFile('data/custom_cans.json', settings);
     if (!remoteMeta || !remoteMeta.content) return null;
