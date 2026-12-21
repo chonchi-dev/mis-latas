@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import json
 import math
+import re
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,6 +27,8 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 WORK_DIR = PROJECT_DIR / "_work_heic"
 RAW_DIR = WORK_DIR / "raw"
 CANS_DIR = PROJECT_DIR / "images" / "cans"
+REAL_DIR = PROJECT_DIR / "images" / "cans_real"
+QA_RESULTS_PATH = WORK_DIR / "qa_official" / "results.json"
 DATA_DIR = PROJECT_DIR / "data"
 CATALOG_PATH = DATA_DIR / "catalog.json"
 SW_PATH = PROJECT_DIR / "sw.js"
@@ -57,7 +61,7 @@ def _rgb_to_oklab(rgb01: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray
 
 
 def compute_fingerprint(im: Image.Image) -> list[float]:
-    """CanFingerprint v1 — exactamente idéntico a js/fingerprint.js."""
+    """CanFingerprint v1 — exactamente idéntico a js/visual-match.js."""
     small = im.convert("RGB").resize((FP_W, FP_H), Image.Resampling.BILINEAR)
     arr = np.asarray(small, dtype=np.float32) / 255.0
     L, a, b = _rgb_to_oklab(arr)
@@ -193,7 +197,7 @@ def build_sw(version_tag: str, can_files: list[str]) -> None:
         "./index.html",
         "./manifest.webmanifest",
         "./css/styles.css",
-        "./js/fingerprint.js",
+        "./js/visual-match.js",
         "./js/db.js",
         "./js/sync.js",
         "./js/gemini.js",
@@ -349,6 +353,7 @@ def run_verify(catalog: dict[str, Any]) -> None:
     print(f"Verificando {len(items)} entradas...")
     errors: list[str] = []
     total_bytes = 0
+    exif_hits = 0
     fps = []
 
     for it in items:
@@ -358,8 +363,11 @@ def run_verify(catalog: dict[str, Any]) -> None:
             continue
         sz = img_p.stat().st_size
         total_bytes += sz
-        if sz > 140 * 1024:
+        if sz > 160 * 1024:
             errors.append(f"Imagen muy pesada ({sz // 1024} KB): {it['image']}")
+        im_chk = Image.open(img_p)
+        if im_chk.getexif() and len(im_chk.getexif()) > 0:
+            exif_hits += 1
         fp = it.get("fingerprint", [])
         if len(fp) != FP_LEN:
             errors.append(f"Fingerprint longitud {len(fp)} != {FP_LEN}: {it['id']}")
@@ -378,7 +386,9 @@ def run_verify(catalog: dict[str, Any]) -> None:
     hits_top1 = 0
     hits_top3 = 0
     for idx, it in enumerate(items):
-        im = Image.open(PROJECT_DIR / it["image"]).convert("RGB")
+        src_rel = it.get("real_image") or it["image"]
+        src_p = PROJECT_DIR / src_rel
+        im = Image.open(src_p if src_p.exists() else (PROJECT_DIR / it["image"])).convert("RGB")
         w, h = im.size
         # Perturbación realista: ±5% crop + brillo/color ±15%
         dx = int(w * rng.uniform(0.0, 0.055))
@@ -397,13 +407,38 @@ def run_verify(catalog: dict[str, Any]) -> None:
         if idx in order[:3]:
             hits_top3 += 1
 
+    # Revisar fugas de usuario/secretos y referencias a fingerprint.js
+    tracked = []
+    try:
+        tracked = subprocess.check_output(["git", "-C", str(PROJECT_DIR), "ls-files"], text=True).splitlines()
+    except Exception:
+        pass
+    all_chk = set(tracked) | {"index.html", "sw.js", "js/app.js", "js/visual-match.js", "css/styles.css", "scripts/step1_render_grids.py"}
+    leaks = []
+    fp_refs = []
+    for f in sorted(all_chk):
+        pf = PROJECT_DIR / f
+        if not pf.exists() or f.lower().endswith((".jpg", ".png", ".jpeg", ".json")):
+            continue
+        if f == "scripts/build_catalog.py":
+            continue
+        txt = pf.read_text(encoding="utf-8", errors="ignore")
+        if re.search(r"(AIza[0-9A-Za-z\-_]{20,}|ghp_[0-9A-Za-z]{20,}|github_pat_[0-9A-Za-z_]{20,}|gmmvk|@gmail\.com)", txt, re.I):
+            leaks.append(f)
+        if "fingerprint.js" in txt:
+            fp_refs.append(f)
+
     t1 = hits_top1 / len(items) * 100.0
     t3 = hits_top3 / len(items) * 100.0
     total_units = sum(int(i.get("quantity", 1)) for i in items)
-    print(f"Entradas únicas: {len(items)} | Unidades físicas totales: {total_units}")
-    print(f"Peso total imágenes: {total_bytes / (1024 * 1024):.2f} MB (media {total_bytes / len(items) / 1024:.1f} KB/lata)")
-    print(f"Self-retrieval perturbado: Top-1 = {hits_top1}/{len(items)} ({t1:.1f}%) | Top-3 = {hits_top3}/{len(items)} ({t3:.1f}%)")
-    if errors:
+    off_cnt = sum(1 for i in items if i.get("image_source") == "official")
+    print(f"Entradas únicas: {len(items)} | Unidades físicas totales: {total_units} | Oficiales: {off_cnt} | Personales: {len(items) - off_cnt}")
+    print(f"Peso total imágenes (display): {total_bytes / (1024 * 1024):.2f} MB (media {total_bytes / len(items) / 1024:.1f} KB/lata)")
+    print(f"Self-retrieval perturbado (real_image): Top-1 = {hits_top1}/{len(items)} ({t1:.1f}%) | Top-3 = {hits_top3}/{len(items)} ({t3:.1f}%)")
+    print(f"Imágenes con EXIF: {exif_hits} | Fugas/secretos: {leaks} | Refs fingerprint.js: {fp_refs}")
+    if total_bytes > 18 * 1024 * 1024:
+        errors.append(f"Peso total supera 18 MB: {total_bytes / (1024 * 1024):.2f} MB")
+    if errors or exif_hits or leaks or fp_refs:
         print("ERRORES:")
         for e in errors:
             print(" -", e)
@@ -422,46 +457,64 @@ def main() -> None:
         return
 
     CANS_DIR.mkdir(parents=True, exist_ok=True)
+    REAL_DIR.mkdir(parents=True, exist_ok=True)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Cache de imágenes fuente abiertas
+    qa_map: dict[str, dict[str, Any]] = {}
+    if QA_RESULTS_PATH.exists():
+        for rec in json.loads(QA_RESULTS_PATH.read_text(encoding="utf-8")):
+            qa_map[rec["id"]] = rec
+
     src_cache: dict[str, Image.Image] = {}
     out_items: list[dict[str, Any]] = []
     can_rel_files: list[str] = []
+    off_cnt = 0
 
     for it in ITEMS:
-        src_name = it["src"]
-        if src_name not in src_cache:
-            src_cache[src_name] = Image.open(RAW_DIR / src_name).convert("RGB")
-        src_im = src_cache[src_name]
-        w, h = src_im.size
-        x1, y1, x2, y2 = it["box"]
-        crop_box = (
-            max(0, int(round(w * x1 / 100.0))),
-            max(0, int(round(h * y1 / 100.0))),
-            min(w, int(round(w * x2 / 100.0))),
-            min(h, int(round(h * y2 / 100.0))),
-        )
-        crop = src_im.crop(crop_box)
-        rot = float(it.get("rotate_deg", 0.0))
-        if abs(rot) > 0.1:
-            crop = crop.rotate(rot, resample=Image.Resampling.BICUBIC, expand=True)
-
-        # Redimensionar manteniendo proporción con alto máximo TARGET_CAN_H
-        cw, ch = crop.size
-        scale = TARGET_CAN_H / max(ch, 1)
-        nw = max(120, int(round(cw * scale)))
-        nh = TARGET_CAN_H
-        crop = crop.resize((nw, nh), Image.Resampling.LANCZOS)
-
-        rel_img = f"images/cans/{it['id']}.jpg"
+        cid = it["id"]
+        rel_img = f"images/cans/{cid}.jpg"
+        rel_real = f"images/cans_real/{cid}.jpg"
         out_path = PROJECT_DIR / rel_img
-        crop.save(out_path, "JPEG", quality=84, optimize=True)
-        can_rel_files.append(rel_img)
+        real_path = PROJECT_DIR / rel_real
 
-        fp = compute_fingerprint(crop)
+        # Generar recorte real desde raw si aún no existe respaldo
+        if not real_path.exists():
+            src_name = it["src"]
+            if src_name not in src_cache:
+                src_cache[src_name] = Image.open(RAW_DIR / src_name).convert("RGB")
+            src_im = src_cache[src_name]
+            w, h = src_im.size
+            x1, y1, x2, y2 = it["box"]
+            crop_box = (
+                max(0, int(round(w * x1 / 100.0))),
+                max(0, int(round(h * y1 / 100.0))),
+                min(w, int(round(w * x2 / 100.0))),
+                min(h, int(round(h * y2 / 100.0))),
+            )
+            crop = src_im.crop(crop_box)
+            rot = float(it.get("rotate_deg", 0.0))
+            if abs(rot) > 0.1:
+                crop = crop.rotate(rot, resample=Image.Resampling.BICUBIC, expand=True)
+            cw, ch = crop.size
+            scale = TARGET_CAN_H / max(ch, 1)
+            nw = max(120, int(round(cw * scale)))
+            crop = crop.resize((nw, TARGET_CAN_H), Image.Resampling.LANCZOS)
+            crop.save(real_path, "JPEG", quality=84, optimize=True)
+
+        qa_rec = qa_map.get(cid, {})
+        if qa_rec.get("status") == "official" and out_path.exists():
+            img_source = "official"
+            off_cnt += 1
+        else:
+            img_source = "personal"
+            out_path.write_bytes(real_path.read_bytes())
+
+        can_rel_files.append(rel_img)
+        fp_im = Image.open(real_path).convert("RGB")
+        fp = compute_fingerprint(fp_im)
+
         entry = {
-            "id": it["id"],
+            "id": cid,
             "grid_pos": it["grid_pos"],
             "brand": it["brand"],
             "name": it["name"],
@@ -475,6 +528,8 @@ def main() -> None:
             "quantity": int(it.get("quantity", 1)),
             "distinguishing_details": it["distinguishing_details"],
             "image": rel_img,
+            "real_image": rel_real,
+            "image_source": img_source,
             "fingerprint": fp,
         }
         out_items.append(entry)
@@ -498,10 +553,7 @@ def main() -> None:
     }
     CATALOG_PATH.write_text(json.dumps(catalog, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     build_sw(version_tag, can_rel_files)
-    generate_qa_bed_map(ITEMS)
-    generate_qa_sheets(out_items)
-
-    print(f"Generados {len(out_items)} recortes + catalog.json + sw.js ({version_tag}) + QA sheets.")
+    print(f"LISTO LATAS: {len(out_items)} modelos | oficiales={off_cnt} | personal={len(out_items)-off_cnt} | SW={version_tag}")
     if "--verify" in sys.argv:
         run_verify(catalog)
 

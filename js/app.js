@@ -4,7 +4,7 @@ import {
   computeFingerprintFromSource,
   matchAgainstCatalog,
   suggestDominantColors,
-} from './fingerprint.js';
+} from './visual-match.js';
 import {
   deleteCustomCan,
   deleteOverride,
@@ -155,7 +155,13 @@ function renderAll() {
 function renderHeaderStats() {
   const totalUnits = state.mergedItems.reduce((s, it) => s + (Number(it.quantity) || 1), 0);
   const unique = state.mergedItems.length;
+  const countries = new Set(state.mergedItems.map((i) => i.country_lang).filter(Boolean)).size;
+  const brands = new Set(state.mergedItems.map((i) => i.brand).filter(Boolean)).size;
   $('#headerStats').textContent = `${unique} modelos únicos · ${totalUnits} unidades`;
+  if ($('#kpiUnique')) $('#kpiUnique').textContent = String(unique);
+  if ($('#kpiUnits')) $('#kpiUnits').textContent = String(totalUnits);
+  if ($('#kpiCountries')) $('#kpiCountries').textContent = String(countries);
+  if ($('#kpiBrands')) $('#kpiBrands').textContent = String(brands);
 }
 
 // ─────────────────────────── Filtros y Colección ───────────────────────────
@@ -316,8 +322,9 @@ function renderCollection() {
     card.className = 'can-card';
     const qty = Number(it.quantity) || 1;
     const showEd = it.edition && it.edition !== 'Estándar';
+    const srcKind = (!it.photoDataUrl && it.image_source === 'official') ? 'official' : 'personal';
     card.innerHTML = `
-      <div class="can-img-box">
+      <div class="can-img-box" data-source="${srcKind}">
         <img src="${escapeAttr(getItemImageSrc(it))}" alt="${escapeAttr(it.name)}" loading="lazy" decoding="async">
         ${it.isCustom ? '<span class="badge-custom">NUEVA</span>' : ''}
         ${qty > 1 ? `<span class="badge-qty">×${qty}</span>` : ''}
@@ -347,9 +354,16 @@ function openDetailDialog(item) {
   $('#dPos').textContent = item.isCustom ? `Añadida en iPhone · ${item.id}` : `${item.id} · Cama ${item.grid_pos || ''}`;
   const imgWrap = $('#dImgWrap');
   imgWrap.classList.remove('zoomed');
+  const hasOfficialToggle = !item.photoDataUrl && item.image_source === 'official' && !!item.real_image;
+  imgWrap.dataset.source = hasOfficialToggle ? 'official' : (item.image_source === 'official' ? 'official' : 'personal');
   const img = $('#dImg');
   img.src = getItemImageSrc(item);
   img.alt = item.name;
+  const srcToggle = $('#dSourceToggle');
+  if (srcToggle) {
+    srcToggle.hidden = !hasOfficialToggle;
+    srcToggle.querySelectorAll('.src-toggle-btn').forEach((b) => b.classList.toggle('active', b.dataset.imgsrc === 'official'));
+  }
   $('#dName').textContent = item.name;
   $('#dBrandSub').textContent = `${item.brand} · ${item.variant || ''} · ${item.edition || 'Estándar'}`;
   const qty = Number(item.quantity) || 1;
@@ -951,7 +965,47 @@ function bindEvents() {
   $('#canDetailDialog').addEventListener('click', (e) => {
     if (e.target === $('#canDetailDialog')) $('#canDetailDialog').close();
   });
-  $('#dImgWrap').addEventListener('click', () => $('#dImgWrap').classList.toggle('zoomed'));
+  $('#dImgWrap').addEventListener('click', (e) => {
+    if (e.target.closest('.photo-source-toggle')) return;
+    $('#dImgWrap').classList.toggle('zoomed');
+  });
+  $$('#dSourceToggle .src-toggle-btn').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const it = state.selectedItem; if (!it) return;
+    const mode = b.dataset.imgsrc;
+    $$('#dSourceToggle .src-toggle-btn').forEach((x) => x.classList.toggle('active', x === b));
+    $('#dImg').src = mode === 'real' && it.real_image ? it.real_image : getItemImageSrc(it);
+    $('#dImgWrap').dataset.source = mode === 'real' ? 'personal' : 'official';
+    $('#dImgWrap').classList.remove('zoomed');
+  }));
+
+  // Theme & Density controls
+  const applyTheme = (t) => {
+    if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+    else delete document.documentElement.dataset.theme;
+    const isLight = t === 'light' || (!t && window.matchMedia('(prefers-color-scheme: light)').matches);
+    const tb = $('#themeToggleBtn');
+    if (tb) tb.textContent = isLight ? '🌙' : '☀️';
+  };
+  applyTheme(localStorage.getItem('ml_theme') || '');
+  $('#themeToggleBtn')?.addEventListener('click', () => {
+    const cur = document.documentElement.dataset.theme;
+    const isLight = cur === 'light' || (!cur && window.matchMedia('(prefers-color-scheme: light)').matches);
+    const next = isLight ? 'dark' : 'light';
+    localStorage.setItem('ml_theme', next);
+    applyTheme(next);
+  });
+  const savedDensity = localStorage.getItem('ml_density') || 'normal';
+  $('#canGrid')?.classList.toggle('compact', savedDensity === 'compact');
+  $$('.density-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.density === savedDensity);
+    b.addEventListener('click', () => {
+      const d = b.dataset.density;
+      localStorage.setItem('ml_density', d);
+      $('#canGrid')?.classList.toggle('compact', d === 'compact');
+      $$('.density-btn').forEach((x) => x.classList.toggle('active', x === b));
+    });
+  });
   $('#dMinusBtn').addEventListener('click', () => adjustSelectedQty(-1));
   $('#dPlusBtn').addEventListener('click', () => adjustSelectedQty(1));
   $('#dEditBtn').addEventListener('click', () => state.selectedItem && startEditItem(state.selectedItem));
@@ -1050,6 +1104,11 @@ function bindEvents() {
 
 // Init
 async function init() {
+  window.addEventListener('error', (ev) => {
+    const st = $('#headerStats');
+    if (st && st.textContent.includes('Cargando')) st.textContent = 'Error al iniciar — recarga';
+    console.error('Runtime error:', ev.message);
+  });
   updateOnlineBadge();
   renderFormColorPicker();
   loadSettingsIntoUI();

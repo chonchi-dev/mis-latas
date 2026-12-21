@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import glob
+import os
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
@@ -11,7 +12,7 @@ import pillow_heif
 
 pillow_heif.register_heif_opener()
 
-SRC_DIR = Path(r"C:\Users\gmmvk\Downloads\LATAS-20261219T103607Z-1-001\LATAS")
+SRC_DIR = Path(os.environ.get("LATAS_SRC_DIR", Path(__file__).resolve().parent.parent / "_work_heic" / "heic"))
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 WORK_DIR = PROJECT_DIR / "_work_heic"
 RAW_DIR = WORK_DIR / "raw"

@@ -19,13 +19,32 @@
   <header class="app-header">
     <div class="header-inner">
       <div class="brand-row">
-        <img src="icons/icon-192.png" alt="" class="app-logo" width="32" height="32">
-        <div>
+        <img src="icons/icon-192.png" alt="" class="app-logo" width="34" height="34">
+        <div class="brand-copy">
           <h1 class="app-title">Mis Latas</h1>
           <p class="app-subtitle" id="headerStats">Cargando colección…</p>
         </div>
       </div>
+      <nav class="desktop-nav" aria-label="Navegación escritorio">
+        <button type="button" class="tab-btn active" data-tab="collection">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 8h12M6 16h12" stroke="currentColor" stroke-width="1.8"/></svg>
+          <span>Colección</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="scan">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          <span>¿La tengo?</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="add">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>Añadir</span>
+        </button>
+        <button type="button" class="tab-btn" data-tab="settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.8-8.9A6 6 0 0 1 17.8 8 4 4 0 0 1 18 16H7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+          <span>Copia</span>
+        </button>
+      </nav>
       <div class="header-badges">
+        <button type="button" class="icon-btn" id="themeToggleBtn" aria-label="Cambiar tema claro/oscuro" title="Cambiar tema">☀️</button>
         <span class="pill-status" id="offlineBadge" title="Estado sin conexión">● Offline</span>
       </div>
     </div>
@@ -34,6 +53,12 @@
   <main class="app-main" id="appMain">
     <!-- ══════════════════ TAB 1: COLECCIÓN ══════════════════ -->
     <section class="tab-panel active" id="tab-collection" aria-label="Colección">
+      <div class="kpi-strip" id="kpiStrip">
+        <div class="kpi-card accent"><span class="kpi-label">Modelos</span><strong class="kpi-value" id="kpiUnique">—</strong></div>
+        <div class="kpi-card gold"><span class="kpi-label">Unidades</span><strong class="kpi-value" id="kpiUnits">—</strong></div>
+        <div class="kpi-card"><span class="kpi-label">Países</span><strong class="kpi-value" id="kpiCountries">—</strong></div>
+        <div class="kpi-card kpi-desktop-only"><span class="kpi-label">Marcas</span><strong class="kpi-value" id="kpiBrands">—</strong></div>
+      </div>
       <div class="search-bar-wrap">
         <div class="search-input-box">
           <svg class="icon-inline" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -82,6 +107,10 @@
 
       <div class="results-meta">
         <span id="resultsCount">0 latas</span>
+        <div class="density-switch" role="group" aria-label="Densidad de cuadrícula">
+          <button type="button" class="density-btn active" data-density="normal" title="Vista normal" aria-label="Vista normal">⊞</button>
+          <button type="button" class="density-btn" data-density="compact" title="Vista compacta" aria-label="Vista compacta">▦</button>
+        </div>
       </div>
 
       <div class="can-grid" id="canGrid"></div>
@@ -360,6 +389,10 @@
       </div>
       <div class="dialog-img-wrap" id="dImgWrap">
         <img id="dImg" alt="">
+        <div class="photo-source-toggle" id="dSourceToggle" hidden>
+          <button type="button" class="src-toggle-btn active" data-imgsrc="official">✨ Oficial</button>
+          <button type="button" class="src-toggle-btn" data-imgsrc="real">📸 Mi foto</button>
+        </div>
       </div>
       <div class="dialog-body">
         <div class="dialog-title-row">
