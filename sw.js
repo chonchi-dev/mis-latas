@@ -1,5 +1,5 @@
 /* Service Worker offline-first — generado automáticamente por scripts/build_catalog.py */
-const CACHE_NAME = 'mis-latas-v202612212247';
+const CACHE_NAME = 'mis-latas-v202612231114';
 const PRECACHE_URLS = [
   "./",
   "./index.html",
