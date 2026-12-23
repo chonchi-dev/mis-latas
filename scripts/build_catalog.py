@@ -457,28 +457,19 @@ def main() -> None:
         return
 
     CANS_DIR.mkdir(parents=True, exist_ok=True)
-    REAL_DIR.mkdir(parents=True, exist_ok=True)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-
-    qa_map: dict[str, dict[str, Any]] = {}
-    if QA_RESULTS_PATH.exists():
-        for rec in json.loads(QA_RESULTS_PATH.read_text(encoding="utf-8")):
-            qa_map[rec["id"]] = rec
 
     src_cache: dict[str, Image.Image] = {}
     out_items: list[dict[str, Any]] = []
     can_rel_files: list[str] = []
-    off_cnt = 0
 
     for it in ITEMS:
         cid = it["id"]
         rel_img = f"images/cans/{cid}.jpg"
-        rel_real = f"images/cans_real/{cid}.jpg"
         out_path = PROJECT_DIR / rel_img
-        real_path = PROJECT_DIR / rel_real
 
-        # Generar recorte real desde raw si aún no existe respaldo
-        if not real_path.exists():
+        # Regenerar recorte real solo si faltara la imagen
+        if not out_path.exists():
             src_name = it["src"]
             if src_name not in src_cache:
                 src_cache[src_name] = Image.open(RAW_DIR / src_name).convert("RGB")
@@ -499,18 +490,10 @@ def main() -> None:
             scale = TARGET_CAN_H / max(ch, 1)
             nw = max(120, int(round(cw * scale)))
             crop = crop.resize((nw, TARGET_CAN_H), Image.Resampling.LANCZOS)
-            crop.save(real_path, "JPEG", quality=84, optimize=True)
-
-        qa_rec = qa_map.get(cid, {})
-        if qa_rec.get("status") == "official" and out_path.exists():
-            img_source = "official"
-            off_cnt += 1
-        else:
-            img_source = "personal"
-            out_path.write_bytes(real_path.read_bytes())
+            crop.save(out_path, "JPEG", quality=84, optimize=True)
 
         can_rel_files.append(rel_img)
-        fp_im = Image.open(real_path).convert("RGB")
+        fp_im = Image.open(out_path).convert("RGB")
         fp = compute_fingerprint(fp_im)
 
         entry = {
@@ -528,8 +511,8 @@ def main() -> None:
             "quantity": int(it.get("quantity", 1)),
             "distinguishing_details": it["distinguishing_details"],
             "image": rel_img,
-            "real_image": rel_real,
-            "image_source": img_source,
+            "real_image": "",
+            "image_source": "personal",
             "fingerprint": fp,
         }
         out_items.append(entry)
@@ -553,7 +536,7 @@ def main() -> None:
     }
     CATALOG_PATH.write_text(json.dumps(catalog, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     build_sw(version_tag, can_rel_files)
-    print(f"LISTO LATAS: {len(out_items)} modelos | oficiales={off_cnt} | personal={len(out_items)-off_cnt} | SW={version_tag}")
+    print(f"LISTO LATAS: {len(out_items)} modelos | oficiales=0 | personal={len(out_items)} | SW={version_tag}")
     if "--verify" in sys.argv:
         run_verify(catalog)
 
